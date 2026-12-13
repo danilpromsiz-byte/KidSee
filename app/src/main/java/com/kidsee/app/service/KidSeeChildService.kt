@@ -96,20 +96,11 @@ class KidSeeChildService : Service() {
                 startForeground(
                     NOTIFICATION_ID,
                     notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
                 )
             } catch (e: Exception) {
-                Timber.w(e, "Failed combined FGS type, falling back to SPECIAL_USE")
-                try {
-                    startForeground(
-                        NOTIFICATION_ID,
-                        notification,
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-                    )
-                } catch (e2: Exception) {
-                    Timber.e(e2, "Failed SPECIAL_USE FGS type, using default startForeground")
-                    startForeground(NOTIFICATION_ID, notification)
-                }
+                Timber.e(e, "Failed CONNECTED_DEVICE FGS type, using default startForeground")
+                startForeground(NOTIFICATION_ID, notification)
             }
         } else {
             startForeground(NOTIFICATION_ID, notification)

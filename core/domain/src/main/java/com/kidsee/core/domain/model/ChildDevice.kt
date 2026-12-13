@@ -17,6 +17,7 @@ data class ChildDevice(
     val currentVolume: Int = 50,
     val maxVolume: Int = 100,
     val isScreenLocked: Boolean = false,
+    val isRemoteLocked: Boolean = false,
     val lastSeenTimestamp: Long = 0L,
     val batteryPercent: Int = 100,
     val isCharging: Boolean = false,

@@ -76,30 +76,33 @@ class KidSeeMediaMonitorService : NotificationListenerService() {
     }
 
     fun setVolume(percent: Int) {
-        val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-        val targetVolume = (percent * maxVolume) / 100
-        try {
-            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, targetVolume, AudioManager.FLAG_SHOW_UI)
-        } catch (_: Exception) {}
         val controllers = getActiveControllers()
         for (c in controllers) {
             try {
-                c.setVolumeTo(targetVolume, AudioManager.FLAG_SHOW_UI)
-            } catch (_: Exception) {}
+                val info = c.playbackInfo ?: continue
+                if (info.volumeControl != android.media.VolumeProvider.VOLUME_CONTROL_FIXED && info.maxVolume > 0) {
+                    val target = ((percent.coerceIn(0, 100) * info.maxVolume + 50) / 100)
+                        .coerceIn(0, info.maxVolume)
+                    c.setVolumeTo(target, 0)
+                }
+            } catch (e: Exception) {
+                Timber.w(e, "Failed to set MediaController volume")
+            }
         }
     }
 
     fun changeVolumeBy(delta: Int) {
         val direction = if (delta > 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
-        try {
-            audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI)
-            audioManager.adjustVolume(direction, AudioManager.FLAG_SHOW_UI)
-        } catch (_: Exception) {}
         val controllers = getActiveControllers()
         for (c in controllers) {
             try {
-                c.adjustVolume(direction, AudioManager.FLAG_SHOW_UI)
-            } catch (_: Exception) {}
+                val info = c.playbackInfo ?: continue
+                if (info.volumeControl != android.media.VolumeProvider.VOLUME_CONTROL_FIXED) {
+                    c.adjustVolume(direction, 0)
+                }
+            } catch (e: Exception) {
+                Timber.w(e, "Failed to adjust MediaController volume")
+            }
         }
     }
 

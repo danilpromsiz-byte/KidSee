@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +38,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,7 +47,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -53,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kidsee.app.ui.components.handlePinKeyEvent
 import com.kidsee.core.domain.model.UserRole
 import com.kidsee.core.ui.R
 import com.kidsee.core.ui.components.KidSeeCard
@@ -676,10 +682,15 @@ private fun ParentCreatePinStep(
     onBack: () -> Unit,
     onPinCreated: (String) -> Unit
 ) {
+    val focusRequester = remember { FocusRequester() }
     var firstPin by remember { mutableStateOf("") }
     var enteredPin by remember { mutableStateOf("") }
     var isConfirming by remember { mutableStateOf(false) }
     var isError by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        runCatching { focusRequester.requestFocus() }
+    }
 
     fun onDigit(digit: String) {
         if (enteredPin.length < 4) {
@@ -716,6 +727,19 @@ private fun ParentCreatePinStep(
         modifier = Modifier
             .fillMaxSize()
             .background(WazeWarmWhite)
+            .focusRequester(focusRequester)
+            .focusable()
+            .onPreviewKeyEvent { keyEvent ->
+                handlePinKeyEvent(
+                    event = keyEvent,
+                    onDigit = ::onDigit,
+                    onBackspace = ::onBackspace,
+                    onClear = {
+                        enteredPin = ""
+                        isError = false
+                    }
+                )
+            }
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {

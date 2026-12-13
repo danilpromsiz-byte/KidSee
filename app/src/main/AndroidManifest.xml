@@ -62,6 +62,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <!-- Overlay & Screen Lock -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
@@ -137,30 +138,40 @@
         <service
             android:name=".service.ScreenCaptureService"
             android:foregroundServiceType="mediaProjection|microphone"
+            android:stopWithTask="false"
             android:exported="false" />
 
         <!-- Overlay Lock Service -->
         <service
             android:name=".service.KidSeeOverlayLockService"
+            android:stopWithTask="false"
             android:exported="false" />
 
         <!-- 24/7 Persistent Child Foreground Service -->
         <service
             android:name=".service.KidSeeChildService"
-            android:foregroundServiceType="connectedDevice"
-            android:exported="false" />
+            android:foregroundServiceType="connectedDevice|specialUse"
+            android:stopWithTask="false"
+            android:exported="false">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Parental control persistent supervision and local family network monitoring" />
+        </service>
 
         <!-- Boot, System Wakeup & Auto-Revival Receiver to keep Child mode 100% alive -->
         <receiver
             android:name=".service.BootReceiver"
+            android:directBootAware="true"
+            android:enabled="true"
             android:exported="true">
-            <intent-filter>
+            <intent-filter android:priority="999">
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="android.intent.action.USER_PRESENT" />
+                <action android:name="android.intent.action.ACTION_POWER_CONNECTED" />
                 <action android:name="com.kidsee.app.RESTART_CHILD_SERVICE" />
             </intent-filter>
         </receiver>

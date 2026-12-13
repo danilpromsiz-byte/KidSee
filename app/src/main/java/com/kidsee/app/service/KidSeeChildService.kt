@@ -22,7 +22,7 @@ import timber.log.Timber
 /**
  * Permanent Foreground Service for Child device.
  * Ensures the device remains 100% online, alive in RAM, and receptive to parent commands,
- * live screen streaming, and intercom audio even when backgrounded or with screen turned off.
+ * live screen streaming, and intercom audio even when backgrounded, after reboot, or with screen off.
  */
 class KidSeeChildService : Service() {
 
@@ -37,27 +37,36 @@ class KidSeeChildService : Service() {
             private set
 
         fun start(context: Context) {
-            val intent = Intent(context, KidSeeChildService::class.java).apply {
+            val appCtx = context.applicationContext
+            val intent = Intent(appCtx, KidSeeChildService::class.java).apply {
                 action = ACTION_START
             }
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    context.startForegroundService(intent)
+                    appCtx.startForegroundService(intent)
                 } else {
-                    context.startService(intent)
+                    appCtx.startService(intent)
                 }
-                ChildKeepAliveWorker.schedule(context)
+                ChildKeepAliveWorker.schedule(appCtx)
             } catch (e: Exception) {
-                Timber.e(e, "Failed to start KidSeeChildService")
+                Timber.e(e, "Failed to startForegroundService for KidSeeChildService, using WorkManager fallback")
+                ChildKeepAliveWorker.schedule(appCtx)
+                ChildKeepAliveWorker.triggerImmediate(appCtx)
+                try {
+                    (appCtx as? KidSeeApp)?.stateManager?.startChildServices()
+                } catch (_: Exception) {}
             }
         }
 
         fun stop(context: Context) {
-            val intent = Intent(context, KidSeeChildService::class.java).apply {
+            val appCtx = context.applicationContext
+            val intent = Intent(appCtx, KidSeeChildService::class.java).apply {
                 action = ACTION_STOP
             }
-            context.stopService(intent)
-            ChildKeepAliveWorker.cancel(context)
+            try {
+                appCtx.stopService(intent)
+            } catch (_: Exception) {}
+            ChildKeepAliveWorker.cancel(appCtx)
         }
     }
 
@@ -75,6 +84,7 @@ class KidSeeChildService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             isExplicitlyStopped = true
+            isRunning = false
             stopSelf()
             return START_NOT_STICKY
         }
@@ -86,11 +96,20 @@ class KidSeeChildService : Service() {
                 startForeground(
                     NOTIFICATION_ID,
                     notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
                 )
             } catch (e: Exception) {
-                Timber.e(e, "Failed to start foreground with connectedDevice, falling back")
-                startForeground(NOTIFICATION_ID, notification)
+                Timber.w(e, "Failed combined FGS type, falling back to SPECIAL_USE")
+                try {
+                    startForeground(
+                        NOTIFICATION_ID,
+                        notification,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                    )
+                } catch (e2: Exception) {
+                    Timber.e(e2, "Failed SPECIAL_USE FGS type, using default startForeground")
+                    startForeground(NOTIFICATION_ID, notification)
+                }
             }
         } else {
             startForeground(NOTIFICATION_ID, notification)
@@ -112,7 +131,9 @@ class KidSeeChildService : Service() {
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
         Timber.d("KidSeeChildService onTaskRemoved, scheduling auto-revival")
-        scheduleRestart()
+        if (!isExplicitlyStopped) {
+            scheduleRestart()
+        }
     }
 
     override fun onDestroy() {
@@ -137,22 +158,47 @@ class KidSeeChildService : Service() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             val alarmManager = getSystemService(Context.ALARM_SERVICE) as? AlarmManager
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                alarmManager?.setExactAndAllowWhileIdle(
-                    AlarmManager.RTC_WAKEUP,
-                    System.currentTimeMillis() + 1000L,
-                    pendingIntent
-                )
-            } else {
-                alarmManager?.set(
-                    AlarmManager.RTC_WAKEUP,
-                    System.currentTimeMillis() + 1000L,
-                    pendingIntent
-                )
+            val triggerAt = System.currentTimeMillis() + 1500L
+
+            if (alarmManager != null) {
+                when {
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+                        if (alarmManager.canScheduleExactAlarms()) {
+                            alarmManager.setExactAndAllowWhileIdle(
+                                AlarmManager.RTC_WAKEUP,
+                                triggerAt,
+                                pendingIntent
+                            )
+                        } else {
+                            // Safe permission-free wakeup on Android 12-16
+                            alarmManager.setAndAllowWhileIdle(
+                                AlarmManager.RTC_WAKEUP,
+                                triggerAt,
+                                pendingIntent
+                            )
+                        }
+                    }
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.M -> {
+                        alarmManager.setExactAndAllowWhileIdle(
+                            AlarmManager.RTC_WAKEUP,
+                            triggerAt,
+                            pendingIntent
+                        )
+                    }
+                    else -> {
+                        alarmManager.set(
+                            AlarmManager.RTC_WAKEUP,
+                            triggerAt,
+                            pendingIntent
+                        )
+                    }
+                }
             }
-            Timber.d("Scheduled automatic resurrection of KidSeeChildService via AlarmManager")
+            ChildKeepAliveWorker.triggerImmediate(applicationContext)
+            Timber.d("Scheduled automatic resurrection of KidSeeChildService via AlarmManager & WorkManager")
         } catch (e: Exception) {
             Timber.e(e, "Error scheduling KidSeeChildService restart")
+            ChildKeepAliveWorker.triggerImmediate(applicationContext)
         }
     }
 
@@ -170,6 +216,7 @@ class KidSeeChildService : Service() {
             }
 
             val wifiManager = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+            @Suppress("DEPRECATION")
             wifiLock = wifiManager?.createWifiLock(
                 WifiManager.WIFI_MODE_FULL_HIGH_PERF,
                 "KidSee::ChildServiceWifiLock"

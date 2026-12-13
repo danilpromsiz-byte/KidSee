@@ -8,18 +8,25 @@ import com.kidsee.core.domain.model.UserRole
 import com.kidsee.core.domain.model.VoiceMessage
 import com.kidsee.core.network.FirebaseClient
 import com.kidsee.core.network.lan.LanDiscoveryManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.UUID
 
 class KidSeeRepository(
     private val preferences: KidSeePreferences,
     private val firebaseClient: FirebaseClient = FirebaseClient(),
     val lanDiscoveryManager: LanDiscoveryManager? = null
 ) {
+    private val backgroundScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     constructor(preferences: KidSeePreferences) : this(preferences, FirebaseClient(), null)
     constructor(preferences: KidSeePreferences, lanDiscoveryManager: LanDiscoveryManager) : this(preferences, FirebaseClient(), lanDiscoveryManager)
 
@@ -33,6 +40,7 @@ class KidSeeRepository(
     val lockTypeFlow = preferences.lockTypeFlow
     val parentPatternFlow = preferences.parentPatternFlow
     val updateAvailableVersionFlow = preferences.updateAvailableVersionFlow
+    val remoteLockedFlow = preferences.remoteLockedFlow
     val languageFlow = preferences.languageFlow
 
     suspend fun saveRole(role: UserRole) {
@@ -63,6 +71,10 @@ class KidSeeRepository(
         preferences.setUpdateAvailableVersion(version)
     }
 
+    suspend fun saveRemoteLocked(locked: Boolean) {
+        preferences.setRemoteLocked(locked)
+    }
+
     suspend fun saveFamilyId(familyId: String) {
         preferences.setFamilyId(familyId)
     }
@@ -83,8 +95,12 @@ class KidSeeRepository(
 
     suspend fun updateDeviceStatus(device: ChildDevice) {
         preferences.saveOrUpdateDevice(device)
-        firebaseClient.updateDeviceStatus(device)
         lanDiscoveryManager?.broadcastDevice(device)
+        backgroundScope.launch {
+            withTimeoutOrNull(2500L) {
+                firebaseClient.updateDeviceStatus(device)
+            }
+        }
     }
 
     suspend fun saveOrUpdateDevice(device: ChildDevice) {
@@ -132,8 +148,18 @@ class KidSeeRepository(
     // --- Commands ---
 
     suspend fun sendCommand(command: DeviceCommand) {
-        firebaseClient.sendCommand(command)
-        lanDiscoveryManager?.sendCommand(command)
+        val identified = if (command.id.isBlank()) {
+            command.copy(id = UUID.randomUUID().toString())
+        } else {
+            command
+        }
+        // Dispatch via local Wi-Fi immediately so LAN control is never blocked by cloud/Firebase timeouts
+        lanDiscoveryManager?.sendCommand(identified)
+        backgroundScope.launch {
+            withTimeoutOrNull(2500L) {
+                firebaseClient.sendCommand(identified)
+            }
+        }
     }
 
     fun observeIncomingCommands(deviceId: String): Flow<DeviceCommand> {

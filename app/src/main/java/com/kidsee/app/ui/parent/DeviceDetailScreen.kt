@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PictureInPicture
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SettingsRemote
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.AlertDialog
@@ -82,6 +83,7 @@ import com.kidsee.core.ui.theme.WazeBorder
 import com.kidsee.core.ui.theme.WazeGreen
 import com.kidsee.core.ui.theme.WazeGreenLight
 import com.kidsee.core.ui.theme.WazeOrange
+import com.kidsee.core.ui.theme.WazeOrangeLight
 import com.kidsee.core.ui.theme.WazePurple
 import com.kidsee.core.ui.theme.WazeRed
 import com.kidsee.core.ui.theme.WazeRedLight
@@ -102,6 +104,7 @@ fun DeviceDetailScreen(
     onBackClick: () -> Unit,
     onPipClick: () -> Unit,
     onLockToggle: () -> Unit,
+    onRemoteLockToggle: () -> Unit = {},
     onMediaPlay: () -> Unit,
     onMediaPause: () -> Unit,
     onMediaNext: () -> Unit,
@@ -118,7 +121,13 @@ fun DeviceDetailScreen(
     }
     val isAudioMuted = device.currentVolume == 0
     var isTalkingLive by remember { mutableStateOf(false) }
-    var volumeSlider by remember(device.currentVolume) { mutableFloatStateOf(device.currentVolume.toFloat()) }
+    var isDraggingVolume by remember { mutableStateOf(false) }
+    var volumeSlider by remember { mutableFloatStateOf(device.currentVolume.toFloat()) }
+    LaunchedEffect(device.currentVolume) {
+        if (!isDraggingVolume) {
+            volumeSlider = device.currentVolume.toFloat()
+        }
+    }
     var currentBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var isFullscreen by remember { mutableStateOf(false) }
 
@@ -468,6 +477,53 @@ fun DeviceDetailScreen(
 
         Spacer(modifier = Modifier.height(10.dp))
 
+        // TV Remote Control Lock Card (Blocks TV remote buttons on child device without stopping playback)
+        KidSeeCard(
+            backgroundColor = if (device.isRemoteLocked) WazeOrangeLight else Color.White,
+            borderColor = if (device.isRemoteLocked) WazeOrange else WazeBorder,
+            elevation = 2.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                KidSeePillButton(
+                    text = stringResource(
+                        if (device.isRemoteLocked) R.string.btn_unlock_remote else R.string.btn_lock_remote
+                    ),
+                    onClick = onRemoteLockToggle,
+                    backgroundColor = if (device.isRemoteLocked) WazeGreen else WazeOrange,
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Default.SettingsRemote,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    height = 42.dp
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Text(
+                    text = stringResource(
+                        if (device.isRemoteLocked) R.string.remote_locked_title else R.string.remote_unlocked_desc
+                    ),
+                    style = KidSeeTypography.labelMedium.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (device.isRemoteLocked) WazeOrange else WazeTextSecondary
+                    ),
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
         // Audio & Push-To-Talk Control Bar (Unified single voice button)
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -685,9 +741,11 @@ fun DeviceDetailScreen(
                     Slider(
                         value = volumeSlider,
                         onValueChange = {
+                            isDraggingVolume = true
                             volumeSlider = it
                         },
                         onValueChangeFinished = {
+                            isDraggingVolume = false
                             onVolumeChanged(volumeSlider.toInt())
                         },
                         valueRange = 0f..100f,

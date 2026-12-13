@@ -4,25 +4,32 @@ import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.kidsee.app.KidSeeApp
+import com.kidsee.core.data.local.KidSeePreferences
+import com.kidsee.core.domain.model.UserRole
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
 /**
- * Monitors the child's foreground activity and inspects UI nodes
- * to detect whether video content is playing (YouTube, TikTok, Netflix, players)
- * or if a non-video application is active.
+ * Monitors the child's foreground activity, inspects UI nodes for video playback,
+ * intercepts hardware / TV remote key events when parent enables Remote Lock,
+ * and revives KidSeeChildService if killed while in child mode.
  */
 class KidSeeAccessibilityService : AccessibilityService() {
 
     companion object {
         var instance: KidSeeAccessibilityService? = null
             private set
+
+        @Volatile
+        var isRemoteLocked: Boolean = false
     }
 
     private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
@@ -32,9 +39,16 @@ class KidSeeAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
 
-        // Always guarantee KidSeeChildService is running in foreground when child device is used
+        // Always guarantee KidSeeChildService is running in foreground when child device is active
         if (!KidSeeChildService.isRunning) {
-            KidSeeChildService.start(applicationContext)
+            serviceScope.launch {
+                try {
+                    val role = KidSeePreferences(applicationContext).roleFlow.firstOrNull()
+                    if (role == UserRole.CHILD) {
+                        KidSeeChildService.start(applicationContext)
+                    }
+                } catch (_: Exception) {}
+            }
         }
 
         when (event.eventType) {
@@ -59,6 +73,18 @@ class KidSeeAccessibilityService : AccessibilityService() {
                 }
             }
         }
+    }
+
+    override fun onKeyEvent(event: KeyEvent?): Boolean {
+        if (isRemoteLocked && event != null) {
+            // Allow hardware power button if OS forwards it, block all other remote / keypad keys
+            if (event.keyCode == KeyEvent.KEYCODE_POWER) {
+                return false
+            }
+            Timber.v("Blocked remote key event: keyCode=${event.keyCode}, action=${event.action}")
+            return true
+        }
+        return super.onKeyEvent(event)
     }
 
     private fun detectVideoApp(packageName: String): Boolean {
@@ -159,7 +185,15 @@ class KidSeeAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
-        KidSeeChildService.start(applicationContext)
+        serviceScope.launch {
+            try {
+                val prefs = KidSeePreferences(applicationContext)
+                val role = prefs.roleFlow.firstOrNull()
+                if (role == UserRole.CHILD) {
+                    KidSeeChildService.start(applicationContext)
+                }
+            } catch (_: Exception) {}
+        }
         Timber.d("KidSee Accessibility Service Connected")
     }
 

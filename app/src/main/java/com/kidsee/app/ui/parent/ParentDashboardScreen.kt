@@ -343,6 +343,12 @@ private fun DeviceCardContent(
                     backgroundColor = WazeRedLight,
                     textColor = WazeRed
                 )
+            } else if (device.isRemoteLocked) {
+                KidSeeStatusBadge(
+                    statusText = stringResource(R.string.status_remote_locked),
+                    backgroundColor = WazeOrangeLight,
+                    textColor = WazeOrange
+                )
             } else if (device.isVideoPlaying) {
                 KidSeeStatusBadge(
                     statusText = stringResource(R.string.watching_video),

@@ -8,8 +8,10 @@ import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
+import android.widget.FrameLayout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -40,22 +42,36 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.kidsee.core.ui.R
 import com.kidsee.core.ui.components.KidSeeMascot
 import com.kidsee.core.ui.theme.KidSeeTypography
-import com.kidsee.core.ui.theme.WazeBlue
 import com.kidsee.core.ui.theme.WazeWarmWhite
 import timber.log.Timber
 
 /**
- * Fullscreen lock overlay that displays over all apps when screen is locked by parent or schedule.
+ * Fullscreen lock overlay that displays over all apps when screen or TV remote
+ * is locked by parent or schedule, consuming all touch and hardware/remote keys.
  */
 class KidSeeOverlayLockService : Service(), LifecycleOwner, SavedStateRegistryOwner {
 
     companion object {
+        const val EXTRA_LOCK_MODE = "extra_lock_mode"
+        const val MODE_SCREEN = "SCREEN"
+        const val MODE_REMOTE = "REMOTE"
+
         var isShowing = false
             private set
 
-        fun show(context: Context) {
-            val intent = Intent(context, KidSeeOverlayLockService::class.java)
-            context.startService(intent)
+        @Volatile
+        var currentMode: String = MODE_SCREEN
+            private set
+
+        fun show(context: Context, mode: String = MODE_SCREEN) {
+            val intent = Intent(context, KidSeeOverlayLockService::class.java).apply {
+                putExtra(EXTRA_LOCK_MODE, mode)
+            }
+            try {
+                context.startService(intent)
+            } catch (e: Exception) {
+                Timber.e(e, "Failed to start KidSeeOverlayLockService")
+            }
         }
 
         fun hide(context: Context) {
@@ -81,11 +97,20 @@ class KidSeeOverlayLockService : Service(), LifecycleOwner, SavedStateRegistryOw
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
 
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        showOverlay()
-        isShowing = true
     }
 
-    private fun showOverlay() {
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val requestedMode = intent?.getStringExtra(EXTRA_LOCK_MODE) ?: MODE_SCREEN
+        if (overlayView == null || currentMode != requestedMode) {
+            currentMode = requestedMode
+            removeOverlayView()
+            showOverlay(requestedMode)
+            isShowing = overlayView != null
+        }
+        return START_STICKY
+    }
+
+    private fun showOverlay(mode: String) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
             Timber.w("Cannot show lock overlay: ACTION_MANAGE_OVERLAY_PERMISSION not granted")
             return
@@ -98,26 +123,44 @@ class KidSeeOverlayLockService : Service(), LifecycleOwner, SavedStateRegistryOw
             WindowManager.LayoutParams.TYPE_PHONE
         }
 
+        @Suppress("DEPRECATION")
+        val flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_FULLSCREEN or
+                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
             layoutType,
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                    WindowManager.LayoutParams.FLAG_FULLSCREEN or
-                    WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
+            flags,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.CENTER
+        }
+
+        val rootContainer = object : FrameLayout(this) {
+            override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                // Consume all TV remote / D-pad / Back / Menu / Volume keys while locked
+                if (event.keyCode == KeyEvent.KEYCODE_POWER) {
+                    return super.dispatchKeyEvent(event)
+                }
+                Timber.v("Overlay consumed keyCode=${event.keyCode}")
+                return true
+            }
+        }.apply {
+            isFocusable = true
+            isFocusableInTouchMode = true
         }
 
         val composeView = ComposeView(this).apply {
             setViewTreeLifecycleOwner(this@KidSeeOverlayLockService)
             setViewTreeSavedStateRegistryOwner(this@KidSeeOverlayLockService)
             setContent {
+                val isRemoteOnly = mode == MODE_REMOTE
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(WazeWarmWhite)
+                        .background(if (isRemoteOnly) WazeWarmWhite.copy(alpha = 0.94f) else WazeWarmWhite)
                         .pointerInput(Unit) {
                             detectTapGestures { /* Intercept and consume all touches */ }
                         }
@@ -132,7 +175,9 @@ class KidSeeOverlayLockService : Service(), LifecycleOwner, SavedStateRegistryOw
                     )
                     Spacer(modifier = Modifier.height(28.dp))
                     Text(
-                        text = stringResource(R.string.lock_overlay_title),
+                        text = stringResource(
+                            if (isRemoteOnly) R.string.remote_locked_overlay_title else R.string.lock_overlay_title
+                        ),
                         style = KidSeeTypography.headlineLarge.copy(
                             fontWeight = FontWeight.Black,
                             fontSize = 30.sp
@@ -141,7 +186,9 @@ class KidSeeOverlayLockService : Service(), LifecycleOwner, SavedStateRegistryOw
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        text = stringResource(R.string.lock_overlay_desc),
+                        text = stringResource(
+                            if (isRemoteOnly) R.string.remote_locked_overlay_desc else R.string.lock_overlay_desc
+                        ),
                         style = KidSeeTypography.bodyLarge.copy(
                             fontSize = 17.sp,
                             color = Color(0xFF67727E)
@@ -152,25 +199,33 @@ class KidSeeOverlayLockService : Service(), LifecycleOwner, SavedStateRegistryOw
             }
         }
 
-        overlayView = composeView
+        rootContainer.addView(composeView)
+        overlayView = rootContainer
         try {
             windowManager?.addView(overlayView, params)
-            Timber.d("Lock overlay shown")
+            rootContainer.requestFocus()
+            Timber.d("Lock overlay shown (mode=$mode)")
         } catch (e: Exception) {
             Timber.e(e, "Error showing lock overlay")
+            overlayView = null
         }
     }
 
-    override fun onDestroy() {
-        super.onDestroy()
-        isShowing = false
+    private fun removeOverlayView() {
         overlayView?.let {
             try {
                 windowManager?.removeView(it)
             } catch (e: Exception) {
                 Timber.e(e, "Error removing lock overlay")
             }
+            overlayView = null
         }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        isShowing = false
+        removeOverlayView()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)

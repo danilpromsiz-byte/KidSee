@@ -35,7 +35,26 @@ class KidSeePreferences(private val context: Context) {
         val KEY_LOCK_TYPE = stringPreferencesKey("lock_type")
         val KEY_PARENT_PATTERN = stringPreferencesKey("parent_pattern")
         val KEY_UPDATE_AVAILABLE_VERSION = stringPreferencesKey("update_available_version")
+        val KEY_REMOTE_LOCKED = booleanPreferencesKey("remote_locked")
         val KEY_SAVED_DEVICES = stringPreferencesKey("saved_devices_json")
+        private const val BOOT_PREFS = "kidsee_boot_prefs"
+        private const val BOOT_KEY_ROLE = "boot_user_role"
+    }
+
+    fun getBootRoleFallback(): UserRole? {
+        val dpsRole = try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
+                context.createDeviceProtectedStorageContext()
+                    .getSharedPreferences(BOOT_PREFS, Context.MODE_PRIVATE)
+                    .getString(BOOT_KEY_ROLE, null)
+            } else null
+        } catch (_: Exception) { null }
+        val ceRole = try {
+            context.getSharedPreferences(BOOT_PREFS, Context.MODE_PRIVATE)
+                .getString(BOOT_KEY_ROLE, null)
+        } catch (_: Exception) { null }
+        val raw = ceRole ?: dpsRole ?: return null
+        return runCatching { UserRole.valueOf(raw) }.getOrNull()
     }
 
     val roleFlow: Flow<UserRole?> = context.dataStore.data.map { prefs ->
@@ -81,12 +100,25 @@ class KidSeePreferences(private val context: Context) {
         prefs[KEY_UPDATE_AVAILABLE_VERSION] ?: ""
     }
 
+    val remoteLockedFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[KEY_REMOTE_LOCKED] ?: false
+    }
+
     val languageFlow: Flow<String> = context.dataStore.data.map { prefs ->
         prefs[KEY_LANGUAGE] ?: "ru"
     }
 
     suspend fun setUserRole(role: UserRole) {
         context.dataStore.edit { it[KEY_ROLE] = role.name }
+        try {
+            context.getSharedPreferences(BOOT_PREFS, Context.MODE_PRIVATE)
+                .edit().putString(BOOT_KEY_ROLE, role.name).apply()
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
+                context.createDeviceProtectedStorageContext()
+                    .getSharedPreferences(BOOT_PREFS, Context.MODE_PRIVATE)
+                    .edit().putString(BOOT_KEY_ROLE, role.name).apply()
+            }
+        } catch (_: Exception) {}
     }
 
     suspend fun setFamilyId(familyId: String) {
@@ -131,6 +163,10 @@ class KidSeePreferences(private val context: Context) {
 
     suspend fun setUpdateAvailableVersion(version: String) {
         context.dataStore.edit { it[KEY_UPDATE_AVAILABLE_VERSION] = version }
+    }
+
+    suspend fun setRemoteLocked(locked: Boolean) {
+        context.dataStore.edit { it[KEY_REMOTE_LOCKED] = locked }
     }
 
     val savedDevicesFlow: Flow<List<ChildDevice>> = context.dataStore.data.map { prefs ->

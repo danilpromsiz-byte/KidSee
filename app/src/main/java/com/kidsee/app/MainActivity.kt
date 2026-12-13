@@ -531,12 +531,18 @@ class MainActivity : AppCompatActivity() {
                                 sendCommand(activeDevice.id, cmdType)
                                 selectedDevice = activeDevice.copy(isScreenLocked = !activeDevice.isScreenLocked)
                             },
+                            onRemoteLockToggle = {
+                                val cmdType = if (activeDevice.isRemoteLocked) CommandType.UNLOCK_REMOTE else CommandType.LOCK_REMOTE
+                                sendCommand(activeDevice.id, cmdType)
+                                selectedDevice = activeDevice.copy(isRemoteLocked = !activeDevice.isRemoteLocked)
+                            },
                             onMediaPlay = { sendCommand(activeDevice.id, CommandType.MEDIA_PLAY) },
                             onMediaPause = { sendCommand(activeDevice.id, CommandType.MEDIA_PAUSE) },
                             onMediaNext = { sendCommand(activeDevice.id, CommandType.MEDIA_NEXT) },
                             onMediaPrev = { sendCommand(activeDevice.id, CommandType.MEDIA_PREV) },
                             onVolumeChanged = { vol ->
                                 sendCommand(activeDevice.id, CommandType.VOLUME_SET, vol.toString())
+                                selectedDevice = activeDevice.copy(currentVolume = vol)
                             },
                             onRenameDevice = { newName ->
                                 val updated = activeDevice.copy(name = newName)

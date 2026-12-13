@@ -6,6 +6,8 @@ import kotlinx.serialization.Serializable
 enum class CommandType {
     LOCK_SCREEN,
     UNLOCK_SCREEN,
+    LOCK_REMOTE,
+    UNLOCK_REMOTE,
     MEDIA_PLAY,
     MEDIA_PAUSE,
     MEDIA_NEXT,

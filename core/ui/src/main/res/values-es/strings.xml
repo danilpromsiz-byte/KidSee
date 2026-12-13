@@ -241,4 +241,15 @@
     <string name="rename_device_title">Renombrar dispositivo</string>
     <string name="rename_device_hint">Nombre del dispositivo</string>
     <string name="rename_device_toast">Dispositivo renombrado</string>
+
+    <!-- TV Remote Lock -->
+    <string name="btn_lock_remote">Bloquear control de TV</string>
+    <string name="btn_unlock_remote">Desbloquear control de TV</string>
+    <string name="remote_locked_title">Control de TV bloqueado</string>
+    <string name="remote_unlocked_desc">Bloquea los botones del control remoto sin pausar el video</string>
+    <string name="remote_locked_overlay_title">¡Control bloqueado!</string>
+    <string name="remote_locked_overlay_desc">"Los botones del control remoto están bloqueados por tus padres."</string>
+    <string name="remote_locked_toast">Control de TV bloqueado por los padres</string>
+    <string name="remote_unlocked_toast">Control de TV desbloqueado</string>
+    <string name="status_remote_locked">Control bloq.</string>
 </resources>

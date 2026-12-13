@@ -283,28 +283,34 @@ class LanDiscoveryManager(
         } catch (_: Exception) {}
 
         childServerJob = scope.launch(Dispatchers.IO) {
-            try {
-                val server = ServerSocket().apply {
-                    reuseAddress = true
-                    bind(InetSocketAddress(InetAddress.getByName("0.0.0.0"), DISCOVERY_PORT))
-                }
-                childServerSocket = server
-                Timber.d("Child embedded TCP/HTTP server listening on 0.0.0.0:$DISCOVERY_PORT")
-
-                while (isActive && isRunning) {
-                    try {
-                        val socket = server.accept()
-                        scope.launch(Dispatchers.IO) {
-                            handleChildIncomingConnection(socket)
-                        }
-                    } catch (e: Exception) {
-                        if (!isRunning) break
-                        Timber.w(e, "Error accepting child server connection")
-                        delay(500L)
+            var attempt = 0
+            while (isActive && isRunning && attempt < 5) {
+                try {
+                    val server = ServerSocket().apply {
+                        reuseAddress = true
+                        bind(InetSocketAddress(InetAddress.getByName("0.0.0.0"), DISCOVERY_PORT))
                     }
+                    childServerSocket = server
+                    Timber.d("Child embedded TCP/HTTP server listening on 0.0.0.0:$DISCOVERY_PORT")
+
+                    while (isActive && isRunning) {
+                        try {
+                            val socket = server.accept()
+                            scope.launch(Dispatchers.IO) {
+                                handleChildIncomingConnection(socket)
+                            }
+                        } catch (e: Exception) {
+                            if (!isRunning) break
+                            Timber.w(e, "Error accepting child server connection")
+                            delay(300L)
+                        }
+                    }
+                    break
+                } catch (e: Exception) {
+                    attempt++
+                    Timber.w(e, "Attempt $attempt failed to bind Child ServerSocket on port $DISCOVERY_PORT")
+                    delay(350L * attempt)
                 }
-            } catch (e: Exception) {
-                Timber.e(e, "Failed to bind Child ServerSocket on port $DISCOVERY_PORT")
             }
         }
     }
@@ -496,6 +502,7 @@ class LanDiscoveryManager(
                     try {
                         val command = json.decodeFromString<DeviceCommand>(payload)
                         _incomingCommandsFlow.tryEmit(command)
+                        onCommandReceived?.invoke(command)
                         output.write("OK\n".toByteArray(Charsets.UTF_8))
                         output.flush()
                     } catch (e: Exception) {

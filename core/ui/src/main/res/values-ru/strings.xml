@@ -265,4 +265,15 @@
     <string name="update_notification_text">Вышла версия %1$s. Нажмите для обновления.</string>
     <string name="diag_service_active">Фоновая служба: Активна 24/7</string>
     <string name="diag_network_ok">Локальная сеть Wi-Fi: Подключена</string>
+
+    <!-- TV Remote Lock -->
+    <string name="btn_lock_remote">Заблокировать пульт ТВ</string>
+    <string name="btn_unlock_remote">Разблокировать пульт ТВ</string>
+    <string name="remote_locked_title">Пульт ТВ заблокирован</string>
+    <string name="remote_unlocked_desc">Отключает кнопки пульта на детском ТВ, не прерывая видео</string>
+    <string name="remote_locked_overlay_title">Пульт заблокирован!</string>
+    <string name="remote_locked_overlay_desc">"Кнопки пульта заблокированы родителем."</string>
+    <string name="remote_locked_toast">Пульт заблокирован родителем</string>
+    <string name="remote_unlocked_toast">Пульт разблокирован</string>
+    <string name="status_remote_locked">Пульт забл.</string>
 </resources>

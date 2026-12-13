@@ -241,4 +241,15 @@
     <string name="rename_device_title">Перейменувати пристрій</string>
     <string name="rename_device_hint">Назва пристрою</string>
     <string name="rename_device_toast">Пристрій перейменовано</string>
+
+    <!-- TV Remote Lock -->
+    <string name="btn_lock_remote">Заблокувати пульт ТВ</string>
+    <string name="btn_unlock_remote">Розблокувати пульт ТВ</string>
+    <string name="remote_locked_title">Пульт ТВ заблоковано</string>
+    <string name="remote_unlocked_desc">Вимикає кнопки пульта на дитячому ТВ, не перериваючи відео</string>
+    <string name="remote_locked_overlay_title">Пульт заблоковано!</string>
+    <string name="remote_locked_overlay_desc">"Кнопки пульта заблоковано батьками."</string>
+    <string name="remote_locked_toast">Пульт заблоковано батьками</string>
+    <string name="remote_unlocked_toast">Пульт розблоковано</string>
+    <string name="status_remote_locked">Пульт забл.</string>
 </resources>

@@ -2,6 +2,7 @@ package com.kidsee.app.ui.parent
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Backspace
+import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
@@ -31,13 +32,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kidsee.app.ui.components.PatternLockView
+import com.kidsee.app.ui.components.handlePinKeyEvent
 import com.kidsee.core.ui.R
 import com.kidsee.core.ui.components.KidSeeMascot
 import com.kidsee.core.ui.theme.KidSeeTypography
@@ -61,9 +66,16 @@ fun ParentLockScreen(
     onUnlock: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val focusRequester = remember { FocusRequester() }
     var enteredPin by remember { mutableStateOf("") }
     var isError by remember { mutableStateOf(false) }
     var currentMode by remember(lockType) { mutableStateOf(lockType) }
+
+    LaunchedEffect(currentMode) {
+        if (currentMode != "PATTERN") {
+            runCatching { focusRequester.requestFocus() }
+        }
+    }
 
     // Auto-prompt biometric dialog on screen entry if supported & enabled
     LaunchedEffect(isBiometricAvailable, isBiometricEnabled) {
@@ -100,6 +112,23 @@ fun ParentLockScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(WazeWarmWhite)
+            .focusRequester(focusRequester)
+            .focusable()
+            .onPreviewKeyEvent { keyEvent ->
+                if (currentMode != "PATTERN") {
+                    handlePinKeyEvent(
+                        event = keyEvent,
+                        onDigit = ::onDigitPress,
+                        onBackspace = ::onBackspace,
+                        onClear = {
+                            enteredPin = ""
+                            isError = false
+                        }
+                    )
+                } else {
+                    false
+                }
+            }
             .padding(horizontal = 24.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -253,7 +282,7 @@ fun ParentLockScreen(
                                     when (key) {
                                         "⌫" -> {
                                             Icon(
-                                                imageVector = Icons.Default.Backspace,
+                                                imageVector = Icons.AutoMirrored.Filled.Backspace,
                                                 contentDescription = null,
                                                 tint = WazeTextPrimary,
                                                 modifier = Modifier.size(24.dp)

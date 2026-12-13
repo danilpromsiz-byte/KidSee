@@ -265,4 +265,15 @@
     <string name="update_notification_text">Version %1$s is available. Tap to update.</string>
     <string name="diag_service_active">Watchdog &amp; Background: Active</string>
     <string name="diag_network_ok">Wi-Fi LAN Discovery: Active</string>
+
+    <!-- TV Remote Lock -->
+    <string name="btn_lock_remote">Lock TV Remote</string>
+    <string name="btn_unlock_remote">Unlock TV Remote</string>
+    <string name="remote_locked_title">TV Remote is Locked</string>
+    <string name="remote_unlocked_desc">Blocks TV remote buttons while keeping video playing</string>
+    <string name="remote_locked_overlay_title">Remote Locked!</string>
+    <string name="remote_locked_overlay_desc">"TV remote buttons are locked by your parent."</string>
+    <string name="remote_locked_toast">TV remote locked by parent</string>
+    <string name="remote_unlocked_toast">TV remote unlocked</string>
+    <string name="status_remote_locked">Remote Locked</string>
 </resources>
